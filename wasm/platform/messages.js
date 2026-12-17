@@ -67,7 +67,7 @@ var handlePromiseMessage = function(callbackId, type, msg) {
  * @return {void}
  */
 function handleMessage(msg) {
-  console.log('%c[messages.js, handleMessage]', 'color:gray;', 'Message data: ', msg);
+  if (/^Setting rikey/i.test(msg)) return;
   if (msg.indexOf('streamTerminated: ') === 0) { // if it's a recognized event, notify the appropriate function
     // Release our keep awake request
     if (runningOnChrome()) {
@@ -77,21 +77,17 @@ function handleMessage(msg) {
     // Show a termination snackbar message if the termination was unexpected
     var errorCode = parseInt(msg.replace('streamTerminated: ', ''));
     if (errorCode !== 0) {
-      snackbarLogLong("Connection terminated");
+      snackbarLogLong(t('stream.connectionTerminated'));
     }
 
-    api.refreshServerInfo().then(function(ret) {
-      // Return to app list with new currentgame
-      showApps(api);
-    }, function() {
-      // Return to app list anyway
-      showApps(api);
-    });
+    StreamTools.finish();
   } else if (msg === 'Connection Established') {
+    if (!StreamTools.connected()) return;
     $('#loadingSpinner').css('display', 'none');
     $('body').css('backgroundColor', 'transparent');
     $("#nacl_module").css("display", "");
     $("#nacl_module").focus();
+    snackbarLog(t("tools.help"));
 
     // Keep the display awake while streaming
     if (runningOnChrome()) {
@@ -107,9 +103,9 @@ function handleMessage(msg) {
   } else if (msg === 'displayVideo') {
     $("#listener").addClass("fullscreen");
   } else if (msg.indexOf('mouseEmulation enabled') === 0) {
-    snackbarLogLong("Mouse Emulation is now enabled");
+    snackbarLogLong(t('stream.mouseEmuOn'));
   } else if (msg.indexOf('mouseEmulation disabled') === 0) {
-    snackbarLogLong("Mouse Emulation is now disabled");
+    snackbarLogLong(t('stream.mouseEmuOff'));
   } else if (msg.indexOf('controllerRumble: ') === 0) {
 	  const eventData = msg.split(' ')[1].split(',');
 	  const gamepadIdx = parseInt(eventData[0]);

@@ -111,17 +111,20 @@ const Views = {
         'selectResolution',
         'selectFramerate',
         'bitrateField',
+        'selectProfile',
         'selectCodecVideo',
         'externalAudioBtn',
         'optimizeGamesBtn',
         'framePacingBtn',
         'audioSyncBtn',
-        'hdrBtn'
+        'hdrBtn',
+        'selectLanguage'
       ];
     }),
     left: function () { this.view.prev() },
     right: function () { this.view.next() },
     down: function () { Navigation.change(Views.Hosts) },
+    back: function () { Navigation.change(Views.Hosts) },
     accept: function () { document.getElementById(this.view.current()).click() },
     enter: function () { mark(this.view.current()) },
     leave: function () { unmark(this.view.current()) },
@@ -153,6 +156,23 @@ const Views = {
     down: function () { document.getElementById('continueDeleteHost').click() },
     accept: function () { document.getElementById(this.view.current()).click() },
     back: function () { document.getElementById('cancelDeleteHost').click() },
+    enter: function () { mark(this.view.current()) },
+    leave: function () { unmark(this.view.current()) },
+  },
+  SelectProfileMenu: {
+    isActive: function () { return isPopupActive('profileMenu') },
+    view: new ListView(function () {
+      return document
+        .getElementById('profileMenu')
+        .parentNode
+        .children[1]
+        .children[1]
+        .children
+    }),
+    up: function () { this.view.prev() },
+    down: function () { this.view.next() },
+    accept: function () { this.view.current().click() },
+    back: function () { document.getElementById('selectProfile').click() },
     enter: function () { mark(this.view.current()) },
     leave: function () { unmark(this.view.current()) },
   },
@@ -222,6 +242,23 @@ const Views = {
     enter: function () { mark(this.view.current()) },
     leave: function () { unmark(this.view.current()) },
   },
+  SelectLanguageMenu: {
+    isActive: function () { return isPopupActive('languageMenu') },
+    view: new ListView(function () {
+      return document
+        .getElementById('languageMenu')
+        .parentNode
+        .children[1]
+        .children[1]
+        .children
+    }),
+    up: function () { this.view.prev() },
+    down: function () { this.view.next() },
+    accept: function () { this.view.current().click() },
+    back: function () { document.getElementById('selectLanguage').click() },
+    enter: function () { mark(this.view.current()) },
+    leave: function () { unmark(this.view.current()) },
+  },
   PairingDialog: {
     view: new ListView(function () { return ['cancelPairingDialog'] }),
     accept: function () { document.getElementById(this.view.current()).click() },
@@ -231,7 +268,8 @@ const Views = {
   },
   SettingsDialog: {
     view: new ListView(function () {
-      const actions = ['wake', /*'showHiddenApps',*/ 'refreshBoxArt', 'remove', 'closeSettingsDialog'];
+      const actions = ['refreshBoxArt', 'remove', 'closeSettingsDialog'];
+      if (typeof Module.wakeOnLan === 'function') actions.unshift('wake');
       return actions.map(action => action === 'closeSettingsDialog' ? action : action + '-' + Views.SettingsDialog.hostname);
     }),
     accept: function () { document.getElementById(this.view.current()).click() },
@@ -277,7 +315,7 @@ const Views = {
     },
     left: function () { navigateGameCards(-1) },
     right: function () { navigateGameCards(1) },
-    accept: function () { gameCard.click() },
+    accept: function () { if (gameCard && gameCard.isConnected) gameCard.click() },
     back: function () { document.getElementById('backIcon').click() },
     enter: function () { if (gameCard) { gameCard.focus() } },
     leave: function () { unmark(this.view.current()) },
@@ -415,7 +453,7 @@ const Navigation = (function () {
 
       if (!hasFocus) {
         focus();
-        return;
+        if (name !== 'back') return;
       }
 
       const view = Stack.get();
@@ -426,6 +464,14 @@ const Navigation = (function () {
   }
 
   return {
+    onApps: () => Stack.get() === Views.Apps || Stack.get() === Views.AppsNav,
+    restoreApp: function (id) {
+      gameCard = document.getElementById('game-' + id) || document.querySelector('#game-grid .game-container');
+      if (gameCard && Stack.get() === Views.Apps) {
+        hasFocus = true;
+        gameCard.focus();
+      }
+    },
     accept: runOp('accept'),
     back: runOp('back'),
     left: runOp('left'),

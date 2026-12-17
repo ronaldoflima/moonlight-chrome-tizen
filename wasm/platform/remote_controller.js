@@ -37,7 +37,7 @@ function remoteControllerHandler(e) {
             Navigation.accept();
             break;
         case tvKey.KEY_RETURN:
-            Navigation.back();
+            if (!e.repeat) Navigation.back();
             break;
         case tvKey.KEY_VOLUME_UP:
             tizen.tvaudiocontrol.setVolumeUp();
@@ -49,7 +49,7 @@ function remoteControllerHandler(e) {
             tizen.tvaudiocontrol.setMute();
             break;
         case tvKey.KEY_RED:
-            Module.stopStream();
+            // StreamTools handles Red during a session in the capture phase.
             break;
         case tvKey.KEY_GREEN:
             Navigation.startBtn();

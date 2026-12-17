@@ -43,7 +43,7 @@ const Controller = (function() {
   }
 
   function gamepadDisconnected(gamepad) {
-    delete gamepad[gamepad.index];
+    delete gamepads[gamepad.index];
   }
 
   function analyzeGamepad(gamepad) {

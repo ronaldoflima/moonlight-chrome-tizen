@@ -28,7 +28,8 @@ function attachListeners() {
 
   $('.resolutionMenu li').on('click', saveResolution);
   $('.framerateMenu li').on('click', saveFramerate);
-  $('#bitrateSlider').on('input', updateBitrateField); // input occurs every notch you slide
+  $('#bitrateSlider').on('input', updateBitrateField);
+  $('#bitrateSlider, #framePacingSwitch, #audioSyncSwitch').on('input change', markManual); // input occurs every notch you slide
   //$('#bitrateSlider').on('change', saveBitrate); //FIXME: it seems not working
   $("#remoteAudioEnabledSwitch").on('click', saveRemoteAudio);
   $('#optimizeGamesSwitch').on('click', saveOptimize);
@@ -36,6 +37,8 @@ function attachListeners() {
   $('#audioSyncSwitch').on('click', saveAudioSync);
   $('#hdrSwitch').on('click', saveHdr);
   $('.codecVideoMenu li').on('click', saveCodecVideo);
+  $('.languageMenu li').on('click', saveLanguage);
+  $('.profileMenu li').on('click', saveProfile);
   $('#addHostCell').on('click', addHost);
   $('#backIcon').on('click', showHostsAndSettingsMode);
   $('#quitCurrentApp').on('click', stopGameWithConfirmation);
@@ -52,6 +55,8 @@ function attachListeners() {
   registerMenu('selectResolution', Views.SelectResolutionMenu);
   registerMenu('selectFramerate', Views.SelectFramerateMenu);
   registerMenu('bandwidthMenu', Views.SelectBitrateMenu);
+  registerMenu('selectLanguage', Views.SelectLanguageMenu);
+  registerMenu('selectProfile', Views.SelectProfileMenu);
 
   Controller.startWatching();
   window.addEventListener('gamepadbuttonpressed', (e) => {
@@ -84,10 +89,6 @@ function attachListeners() {
   });
 }
 
-function sendEscapeToHost() { //FIXME: workaround to send escape key to host
-  Module.sendLiSendKeyboardEvent(0x80 << 8 | 0x1B, 0x03, 0);
-  Module.sendLiSendKeyboardEvent(0x80 << 8 | 0x1B, 0x04, 0);
-}
 
 function repeatActionHandler() {
   if (repeatAction && Date.now() - lastInvokeTime > REPEAT_INTERVAL) {
@@ -108,7 +109,7 @@ function loadWindowState() {
 function changeUiModeForNaClLoad() {
   $('#main-navigation').children().hide();
   $("#main-content").children().not("#listener, #naclSpinner").hide();
-  $('#naclSpinnerMessage').text('Loading Moonlight plugin...');
+  $('#naclSpinnerMessage').text(t('status.loadingPlugin'));
   $('#naclSpinner').css('display', 'inline-block');
 }
 
@@ -256,7 +257,7 @@ function pairTo(nvhttpHost, onSuccess, onFailure) {
   }
 
   if (!pairingCert) {
-    snackbarLog('ERROR: cert has not been generated yet. Is NaCl initialized?');
+    snackbarLog(t('error.certNotGenerated'));
     console.warn('%c[index.js]', 'color: green;', 'User wants to pair, and we still have no cert. Problem = very yes.');
     onFailure();
     return;
@@ -264,7 +265,7 @@ function pairTo(nvhttpHost, onSuccess, onFailure) {
 
   nvhttpHost.pollServer(function(ret) {
     if (!nvhttpHost.online) {
-      snackbarLog('Failed to connect to ' + nvhttpHost.hostname + '! Ensure Sunshine is running on your host PC or GameStream is enabled in GeForce Experience SHIELD settings.');
+      snackbarLog(t('error.failedConnect', { host: nvhttpHost.hostname }));
       console.error('%c[index.js]', 'color: green;', 'Host declared as offline:', nvhttpHost, nvhttpHost.toString()); //Logging both the object and the toString version for text logs
       onFailure();
       return;
@@ -277,7 +278,7 @@ function pairTo(nvhttpHost, onSuccess, onFailure) {
 
     var randomNumber = String("0000" + (Math.random() * 10000 | 0)).slice(-4);
     var pairingDialog = document.querySelector('#pairingDialog');
-    $('#pairingDialogText').html('Please enter the following PIN on the target PC:  ' + randomNumber + '<br><br>If your host PC is running Sunshine, navigate to the Sunshine web UI to enter the PIN.<br>Alternatively, navigate to the GeForce Experience (NVIDIA GPUs only) to enter the PIN.<br><br>This dialog will close once the pairing is complete.');
+    $('#pairingDialogText').html(t('dialog.pairing.bodyPin', { pin: randomNumber }));
     pairingDialog.close();
     pairingDialog.showModal();
     Navigation.push(Views.PairingDialog);
@@ -290,16 +291,16 @@ function pairTo(nvhttpHost, onSuccess, onFailure) {
 
     console.log('%c[index.js]', 'color: green;', 'Sending pairing request to ' + nvhttpHost.hostname + ' with PIN: ' + randomNumber);
     nvhttpHost.pair(randomNumber).then(function() {
-      snackbarLog('Pairing successful');
+      snackbarLog(t('status.pairingSuccess'));
       pairingDialog.close();
       Navigation.pop();
       onSuccess();
     }, function(failedPairing) {
-      snackbarLog('Failed pairing to: ' + nvhttpHost.hostname);
+      snackbarLog(t('error.pairingFailed', { host: nvhttpHost.hostname }));
       if (nvhttpHost.currentGame != 0) {
-        $('#pairingDialogText').html('Error: ' + nvhttpHost.hostname + ' is busy.  Stop streaming to pair.');
+        $('#pairingDialogText').text(t('error.hostBusy', { host: nvhttpHost.hostname }));
       } else {
-        $('#pairingDialogText').html('Error: failed to pair with ' + nvhttpHost.hostname + '.');
+        $('#pairingDialogText').text(t('error.pairFailedHost', { host: nvhttpHost.hostname }));
       }
       console.log('%c[index.js]', 'color: green;', 'Failed API object:', nvhttpHost, nvhttpHost.toString()); //Logging both the object and the toString version for text logs
       onFailure();
@@ -391,7 +392,7 @@ function addHost() {
       $('#continueAddHost').prop('disabled', false); // re-enable the button on success
     }.bind(this),
     function(failure) {
-      snackbarLog('Failed to connect to ' + _nvhttpHost.hostname + '! Ensure Sunshine is running on your host PC or GameStream is enabled in GeForce Experience SHIELD settings.');
+      snackbarLog(t('error.failedConnect', { host: _nvhttpHost.hostname }));
       $('#continueAddHost').prop('disabled', false); // re-enable the button on failure
     }.bind(this));
   });
@@ -420,7 +421,7 @@ function addHostToGrid(host, ismDNSDiscovered) {
     id: "hostSettingsButton-" + host.serverUid,
     role: 'button',
     tabindex: 0,
-    'aria-label': 'Settings ' + host.hostname
+    'aria-label': t('host.settingsTitle', { host: host.hostname })
   });
 
   var settingsDialog = $('<dialog>', {
@@ -430,7 +431,7 @@ function addHostToGrid(host, ismDNSDiscovered) {
 
   $('<h4>', {
     class: 'mdl-dialog__title',
-    text: 'Settings ' + host.hostname
+    text: t('host.settingsTitle', { host: host.hostname })
   }).appendTo(settingsDialog);
 
   var dialogContent = $('<div>', {
@@ -438,12 +439,14 @@ function addHostToGrid(host, ismDNSDiscovered) {
   }).appendTo(settingsDialog);
 
   var options = [ // host settings dialog options, used an array to make it easier to add more options
-    { text: 'Wake PC (WOL)', id: "wake-" + host.hostname, action: function () {host.sendWOL(); } },
+    { text: t('host.wakeWol'), id: "wake-" + host.hostname, action: function () {host.sendWOL(); } },
     // { text: 'Show hidden Apps (WIP)', id: "showHiddenApps-" + host.hostname, action: null }, //TODO: implement this
-    { text: 'Refresh box art', id: "refreshBoxArt-" + host.hostname, action: function () {host.purgeBoxArt(); } },
-    { text: 'Remove ' + host.hostname, id: "remove-" + host.hostname, action: function () {removeClicked(host); } }
+    { text: t('host.refreshBoxArt'), id: "refreshBoxArt-" + host.hostname, action: function () {host.purgeBoxArt(); } },
+    { text: t('host.remove', { host: host.hostname }), id: "remove-" + host.hostname, action: function () {removeClicked(host); } }
   ];
 
+  // Older release binaries do not export wakeOnLan.
+  if (typeof Module.wakeOnLan !== 'function') options.shift();
   options.forEach(function (option) {
     var button = $('<button>', {
       class: 'mdl-button mdl-js-button mdl-button--raised mdl-js-ripple-effect',
@@ -461,7 +464,7 @@ function addHostToGrid(host, ismDNSDiscovered) {
   $('<button>', {
     type: 'button',
     class: 'mdl-button',
-    text: 'Close',
+    text: t('common.close'),
     id: 'closeSettingsDialog'
   }).click(function () {
     settingsDialog[0].close();
@@ -502,8 +505,8 @@ function addHostToGrid(host, ismDNSDiscovered) {
 
 function removeClicked(host) {
   var deleteHostDialog = document.querySelector('#deleteHostDialog');
-  document.getElementById('deleteHostDialogText').innerHTML =
-    ' Are you sure you want to delete ' + host.hostname + '?';
+  document.getElementById('deleteHostDialogText').textContent =
+    t('dialog.deleteHost.bodyHost', { host: host.hostname });
   deleteHostDialog.showModal();
   Navigation.push(Views.DeleteHostDialog);
 
@@ -547,38 +550,6 @@ function showRestartMoonlightDialog() {
   });
 }
 	
-// Local customization for Tizen: hand off to Netflix on confirmed exit.
-var netflixExitPending = false;
-function exitToNetflix() {
-  if (netflixExitPending) return;
-  netflixExitPending = true;
-  var done = false;
-  function cleanup() {
-    done = true;
-    clearTimeout(timer);
-    document.removeEventListener('visibilitychange', onVisibility);
-    netflixExitPending = false;
-  }
-  function onVisibility() {
-    if (done || !document.hidden) return;
-    cleanup();
-    tizen.application.getCurrentApplication().exit();
-  }
-  function failed(err) {
-    if (done) return;
-    if (document.hidden) return onVisibility();
-    cleanup();
-    console.warn('Netflix launch failed', err && err.name);
-    snackbarLogLong('Não foi possível abrir a Netflix. Tente novamente.');
-  }
-  var timer = setTimeout(failed, 12000);
-  document.addEventListener('visibilitychange', onVisibility);
-  try {
-    tizen.application.launch('org.tizen.netflix-app', onVisibility, failed);
-  } catch (err) { failed(err); }
-}
-
-// Function to show the Terminate Moonlight dialog
 function showTerminateMoonlightDialog() {
   var terminateMoonlightDialog = document.querySelector('#terminateMoonlightDialog');
   
@@ -603,7 +574,7 @@ function showTerminateMoonlightDialog() {
     terminateMoonlightDialog.close();
     isDialogOpen = false;
     Navigation.pop();
-    exitToNetflix();
+    tizen.application.getCurrentApplication().exit();
   });
 }
 
@@ -617,10 +588,10 @@ function stylizeBoxArt(freshApi, appIdToStylize) {
   var el = document.querySelector("#game-" + appIdToStylize);
   if(freshApi.currentGame === appIdToStylize) {
     el.classList.add('current-game')
-    el.title += ' (Running)'
+    el.title += t('app.runningSuffix')
   } else {
     el.classList.remove('current-game')
-    el.title.replace(' (Running)', '') // TODO: Replace with localized string so make it e.title = game_title
+    el.title.replace(t('app.runningSuffix'), '') // TODO: Replace with localized string so make it e.title = game_title
   }
 }
 
@@ -653,23 +624,25 @@ function sortTitles(list, sortOrder) {
   });
 }
 
+let appListGeneration = 0;
 // show the app list
 function showApps(host) {
   if (!host || !host.paired) { // safety checking. shouldn't happen.
     console.log('%c[index.js, showApps]', 'color: green;', 'Moved into showApps, but `host` did not initialize properly! Failing.');
     return;
   }
-  console.log('%c[index.js, showApps]', 'color: green;', 'Current host object:', host, host.toString()); //Logging both object (for console) and toString-ed object (for text logs)
   $('#quitCurrentApp').show();
   $("#gameList .game-container").remove();
 
   // Show a spinner while the applist loads
-  $('#naclSpinnerMessage').text('Loading apps...');
+  $('#naclSpinnerMessage').text(t('status.loadingApps'));
   $('#naclSpinner').css('display', 'inline-block');
 
   $("div.game-container").remove();
 
+  const listRequest = ++appListGeneration;
   host.getAppList().then(function(appList) {
+    if (listRequest !== appListGeneration || api !== host || isInGame || !Navigation.onApps()) return;
     $('#naclSpinner').hide();
     $("#game-grid").show();
 
@@ -678,7 +651,7 @@ function showApps(host) {
       var img = new Image()
       img.src = 'static/res/applist_empty.svg'
       $('#game-grid').html(img)
-      snackbarLog('Your game list is empty')
+      snackbarLog(t('error.emptyGameList'))
       return; // We stop the function right here
     }
     // if game grid is populated, empty it
@@ -686,9 +659,6 @@ function showApps(host) {
 
     sortedAppList.forEach(function(app) {
       if ($('#game-' + app.id).length === 0) {
-        // double clicking the button will cause multiple box arts to appear.
-        // to mitigate this we ensure we don't add a duplicate.
-        // This isn't perfect: there's lots of RTTs before the logic prevents anything
         var gameCard = document.createElement('div')
         gameCard.id = 'game-' + app.id
         gameCard.className = 'game-container mdl-card mdl-shadow--4dp'
@@ -696,7 +666,10 @@ function showApps(host) {
         gameCard.tabIndex = 0
         gameCard.title = app.title
 
-        gameCard.innerHTML = `<div class="game-title">${app.title}</div>`
+        const title = document.createElement('div');
+        title.className = 'game-title';
+        title.textContent = app.title;
+        gameCard.appendChild(title);
 
         gameCard.addEventListener('click', e => {
           startGame(host, app.id)
@@ -718,12 +691,14 @@ function showApps(host) {
       img.onload = e => img.classList.add('fade-in');
       $(gameCard).append(img);
     });
+    Navigation.restoreApp(host.currentGame);
   }, function(failedAppList) {
+    if (listRequest !== appListGeneration || api !== host || isInGame || !Navigation.onApps()) return;
     $('#naclSpinner').hide();
     var img = new Image();
     img.src = 'static/res/applist_error.svg'
     $("#game-grid").html(img)
-    snackbarLog('Unable to retrieve your games')
+    snackbarLog(t('error.retrieveGames'))
     console.error('%c[index.js, showApps]', 'Failed to get applist from host: ' + host.hostname, '\n Host object:', host, host.toString());
   });
 
@@ -738,6 +713,7 @@ function showHostsAndSettingsMode() {
   $("#externalAudioBtn").show();
   $("#main-content").children().not("#listener, #loadingSpinner, #naclSpinner").show();
   $('#game-grid').hide();
+  $('#naclSpinner').hide();
   $('#backIcon').hide();
   $('#quitCurrentApp').hide();
   $("#main-content").removeClass("fullscreen");
@@ -764,6 +740,7 @@ function showAppsMode() {
   $('body').css('backgroundColor', '#282C38');
   $('#nacl_module').css('display', 'none');
 
+  StreamTools.reset();
   isInGame = false;
 
   // FIXME: We want to eventually poll on the app screen but we can't now
@@ -789,9 +766,8 @@ function startGame(host, appID) {
       if (host.currentGame != 0 && host.currentGame != appID) {
         host.getAppById(host.currentGame).then(function(currentApp) {
           var quitAppDialog = document.querySelector('#quitAppDialog');
-          document.getElementById('quitAppDialogText').innerHTML =
-            currentApp.title + ' is already running. Would you like to quit ' +
-            currentApp.title + '?';
+          document.getElementById('quitAppDialogText').textContent =
+            t('dialog.quitApp.bodyRunning', { app: currentApp.title });
           quitAppDialog.showModal();
           Navigation.push(Views.CloseAppDialog);
           $('#cancelQuitApp').off('click');
@@ -825,7 +801,7 @@ function startGame(host, appID) {
       var streamWidth = $('#selectResolution').data('value').split(':')[0];
       var streamHeight = $('#selectResolution').data('value').split(':')[1];
       // we told the user it was in Mbps. We're dirty liars and use Kbps behind their back.
-      var bitrate = parseInt($("#bitrateSlider").val()) * 1000;
+      var bitrate = Math.round(parseFloat($("#bitrateSlider").val()) * 1000);
       const framePacingEnabled = $('#framePacingSwitch').parent().hasClass('is-checked') ? 1 : 0;
       const audioSyncEnabled = $('#audioSyncSwitch').parent().hasClass('is-checked') ? 1 : 0;
       const hdrEnabled = $('#hdrSwitch').parent().hasClass('is-checked') ? 1 : 0;
@@ -845,22 +821,25 @@ function startGame(host, appID) {
       var rikeyid = generateRemoteInputKeyId();
       var gamepadMask = getConnectedGamepadMask();
 
-      $('#loadingMessage').text('Starting ' + appToStart.title + '...');
+      $('#loadingMessage').text(t('status.startingApp', { app: appToStart.title }));
+      const session = StreamTools.begin(host, streamWidth + '×' + streamHeight + ' · ' + frameRate + ' fps · ' + bitrate / 1000 + ' Mbps');
       playGameMode();
 
       if (host.currentGame == appID) { // if user wants to launch the already-running app, then we resume it.
         return host.resumeApp(
           rikey, rikeyid, 0x030002 // Surround channel mask << 16 | Surround channel count
         ).then(function(launchResult) {
+          if (!StreamTools.current(session)) return;
           $xml = $($.parseXML(launchResult.toString()));
           $root = $xml.find('root');
 
           if ($root.attr('status_code') != 200) {
-            snackbarLog('Error ' + $root.attr('status_code') + ': ' + $root.attr('status_message'));
+            snackbarLog(t('error.launchStatus', { code: $root.attr('status_code'), message: $root.attr('status_message') }));
             showApps(host);
             return;
           }
 
+          session.started = true;
           sendMessage('startRequest', [
             host.address,
             streamWidth,
@@ -876,9 +855,12 @@ function startGame(host, appID) {
             audioSyncEnabled,
             hdrEnabled,
             codecVideo,
-            host.serverCodecSupportMode		 
-          ]);
+            host.serverCodecSupportMode
+          ]).catch(function () {
+            if (StreamTools.current(session)) StreamTools.finish();
+          });
         }, function(failedResumeApp) {
+          if (!StreamTools.current(session)) return;
           console.error('%c[index.js, startGame]', 'color:green;', 'Failed to resume the app! Returned error was' + failedResumeApp);
           showApps(host);
           return;
@@ -895,15 +877,17 @@ function startGame(host, appID) {
         0x030002, // Surround channel mask << 16 | Surround channel count
         gamepadMask
       ).then(function(launchResult) {
+        if (!StreamTools.current(session)) return;
         $xml = $($.parseXML(launchResult.toString()));
         $root = $xml.find('root');
 
         if ($root.attr('status_code') != 200) {
-          snackbarLog('Error ' + $root.attr('status_code') + ': ' + $root.attr('status_message'));
+          snackbarLog(t('error.launchStatus', { code: $root.attr('status_code'), message: $root.attr('status_message') }));
           showApps(host);
           return;
         }
 
+        session.started = true;
         sendMessage('startRequest', [
           host.address,
           streamWidth,
@@ -919,9 +903,12 @@ function startGame(host, appID) {
           audioSyncEnabled,
           hdrEnabled,
           codecVideo,
-          host.serverCodecSupportMode			  
-        ]);
+          host.serverCodecSupportMode
+        ]).catch(function () {
+          if (StreamTools.current(session)) StreamTools.finish();
+        });
       }, function(failedLaunchApp) {
+        if (!StreamTools.current(session)) return;
         console.error('%c[index.js, launchApp]', 'color: green;', 'Failed to launch app width id: ' + appID + '\nReturned error was: ' + failedLaunchApp);
         showApps(host);
         return;
@@ -967,13 +954,12 @@ function fullscreenNaclModule() {
 
 function stopGameWithConfirmation() {
   if (api.currentGame === 0) {
-    snackbarLog('Nothing was running');
+    snackbarLog(t('error.nothingRunning'));
   } else {
     api.getAppById(api.currentGame).then(function(currentGame) {
       var quitAppDialog = document.querySelector('#quitAppDialog');
-      document.getElementById('quitAppDialogText').innerHTML =
-        ' Are you sure you want to quit ' +
-        currentGame.title + '?  All unsaved data will be lost.';
+      document.getElementById('quitAppDialogText').textContent =
+        t('dialog.quitApp.bodyConfirm', { app: currentGame.title });
       quitAppDialog.showModal();
       Navigation.push(Views.CloseAppDialog);
       $('#cancelQuitApp').off('click');
@@ -1004,11 +990,11 @@ function stopGame(host, callbackFunction) {
   host.refreshServerInfo().then(function(ret) {
     host.getAppById(host.currentGame).then(function(runningApp) {
       if (!runningApp) {
-        snackbarLog('Nothing was running');
+        snackbarLog(t('error.nothingRunning'));
         return;
       }
       var appName = runningApp.title;
-      snackbarLog('Stopping ' + appName);
+      snackbarLog(t('status.stoppingApp', { app: appName }));
       host.quitApp().then(function(ret2) {
         host.refreshServerInfo().then(function(ret3) { // refresh to show no app is currently running.
           showApps(host);
@@ -1091,8 +1077,6 @@ function getData(key, callbackFunction) {
 
       // Retrieve the data that was stored
       readRequest.onsuccess = function(event) {
-        console.log('Read data from the DB key: ' +
-                    key + ' value: '+ readRequest.result);
         let value = null;
         if (readRequest.result) {
           value = JSON.parse(readRequest.result);
@@ -1129,7 +1113,6 @@ function storeData(key, data, callbackFunction) {
         JSON.stringify(data), key);
 
       transaction.oncomplete = function (e) {
-        console.log('Data at key: ' + key + ' stored as: ' + JSON.stringify(data));
         if (callbackFunction) {
           callbackFunction();
         }
@@ -1155,7 +1138,9 @@ function saveResolution() {
   var chosenResolution = $(this).data('value');
   $('#selectResolution').text($(this).text()).data('value', chosenResolution);
   storeData('resolution', chosenResolution, null);
-  updateDefaultBitrate();
+  const profile = $('#selectProfile').data('value');
+  if (profile === 'manual') updateDefaultBitrate();
+  else applyProfile(profile);
   Navigation.pop();
 }
 
@@ -1192,6 +1177,63 @@ function saveCodecVideo() {
   Navigation.pop();
 }
 
+function saveLanguage() {
+  var chosenLanguage = $(this).data('value');
+  // Persist synchronously and reload so every string (markup and JS) is
+  // re-rendered in the chosen language on the next boot.
+  I18n.save(chosenLanguage);
+  Navigation.pop();
+  window.location.reload();
+}
+
+// Apply a connection profile: a one-shot setter for the latency-related
+// options. Cable favors the lowest latency; Wi-Fi favors stability; Manual
+// leaves the individual toggles exactly as the user set them.
+function applyProfile(profile) {
+  if (profile === 'manual') {
+    return;
+  }
+  const cable = (profile === 'cable');
+
+  // Frame pacing and audio sync: OFF on cable (less latency), ON on wifi
+  // (absorbs jitter). Update the toggle UI and persist the values.
+  const framePacingBtn = document.querySelector('#framePacingBtn');
+  const audioSyncBtn = document.querySelector('#audioSyncBtn');
+  if (cable) {
+    framePacingBtn.MaterialIconToggle.uncheck();
+    audioSyncBtn.MaterialIconToggle.uncheck();
+  } else {
+    framePacingBtn.MaterialIconToggle.check();
+    audioSyncBtn.MaterialIconToggle.check();
+  }
+  storeData('framePacing', !cable, null);
+  storeData('audioSync', !cable, null);
+
+  // Bitrate: start from the resolution's recommended value; trim it for wifi to
+  // leave headroom against jitter/packet loss.
+  updateDefaultBitrate(true);
+  if (!cable) {
+    const recommended = parseFloat($('#bitrateSlider').val());
+    const wifiBitrate = Math.max(1, Math.round(recommended * 0.6));
+    $('#bitrateSlider')[0].MaterialSlider.change(wifiBitrate.toString());
+  }
+  updateBitrateField();
+}
+
+function markManual() {
+  if ($('#selectProfile').data('value') === 'manual') return;
+  $('#selectProfile').text(t('profile.manual')).data('value', 'manual');
+  storeData('connectionProfile', 'manual', null);
+}
+
+function saveProfile() {
+  var chosenProfile = $(this).data('value');
+  $('#selectProfile').text($(this).text()).data('value', chosenProfile);
+  storeData('connectionProfile', chosenProfile, null);
+  applyProfile(chosenProfile);
+  Navigation.pop();
+}
+
 function saveAudioSync() {
   setTimeout(function() {
     const chosenAudioSync = $("#audioSyncSwitch").parent().hasClass('is-checked');
@@ -1204,7 +1246,9 @@ function saveFramerate() {
   var chosenFramerate = $(this).data('value');
   $('#selectFramerate').text($(this).text()).data('value', chosenFramerate);
   storeData('frameRate', chosenFramerate, null);
-  updateDefaultBitrate();
+  const profile = $('#selectProfile').data('value');
+  if (profile === 'manual') updateDefaultBitrate();
+  else applyProfile(profile);
   Navigation.pop();
 }
 
@@ -1224,7 +1268,7 @@ function saveRemoteAudio() {
   }, 100);
 }
 
-function updateDefaultBitrate() {
+function updateDefaultBitrate(deferSave) {
   var res = $('#selectResolution').data('value');
   var frameRate = $('#selectFramerate').data('value').toString();
 
@@ -1263,8 +1307,7 @@ function updateDefaultBitrate() {
     $('#bitrateSlider')[0].MaterialSlider.change('10');
   }
 
-  updateBitrateField();
-  saveBitrate();
+  if (!deferSave) updateBitrateField();
 }
 
 function initSamsungKeys() {
@@ -1391,6 +1434,18 @@ function loadUserDataCb() {
     $('#bitrateSlider')[0].MaterialSlider.change(previousValue.bitrate != null ? previousValue.bitrate : '20');
     updateBitrateField();
   });
+
+  // The values were persisted when the profile was selected.
+  console.log('load stored connection profile');
+  getData('connectionProfile', function (previousValue) {
+    if (previousValue.connectionProfile != null) {
+      $('.profileMenu li').each(function () {
+        if ($(this).data('value') === previousValue.connectionProfile) {
+          $('#selectProfile').text($(this).text()).data('value', previousValue.connectionProfile);
+        }
+      });
+    }
+  });
 }
 
 function loadHTTPCerts() {
@@ -1459,20 +1514,11 @@ function onWindowLoad() {
   // don't show the game selection div
   $('#gameSelection').css('display', 'none');
 
+  StreamTools.install();
   initSamsungKeys();
   loadWindowState();
   loadProductInfos();
   loadUserData();
-
-  var videoElement = document.getElementById('nacl_module'); //FIXME: workaround to send escape key to host
-  videoElement.addEventListener('keydown', function (event) {
-    if (event.key === 'XF86Back') {
-      if (isInGame) {
-        sendEscapeToHost();
-        videoElement.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window, clientX: 0, clientY: 0 }));
-      }
-    }
-  });
 }
 
 window.onload = onWindowLoad;
