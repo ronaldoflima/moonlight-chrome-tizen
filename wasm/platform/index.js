@@ -547,6 +547,37 @@ function showRestartMoonlightDialog() {
   });
 }
 	
+// Local customization for Tizen: hand off to Netflix on confirmed exit.
+var netflixExitPending = false;
+function exitToNetflix() {
+  if (netflixExitPending) return;
+  netflixExitPending = true;
+  var done = false;
+  function cleanup() {
+    done = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+    netflixExitPending = false;
+  }
+  function onVisibility() {
+    if (done || !document.hidden) return;
+    cleanup();
+    tizen.application.getCurrentApplication().exit();
+  }
+  function failed(err) {
+    if (done) return;
+    if (document.hidden) return onVisibility();
+    cleanup();
+    console.warn('Netflix launch failed', err && err.name);
+    snackbarLogLong('Não foi possível abrir a Netflix. Tente novamente.');
+  }
+  var timer = setTimeout(failed, 12000);
+  document.addEventListener('visibilitychange', onVisibility);
+  try {
+    tizen.application.launch('org.tizen.netflix-app', onVisibility, failed);
+  } catch (err) { failed(err); }
+}
+
 // Function to show the Terminate Moonlight dialog
 function showTerminateMoonlightDialog() {
   var terminateMoonlightDialog = document.querySelector('#terminateMoonlightDialog');
@@ -572,7 +603,7 @@ function showTerminateMoonlightDialog() {
     terminateMoonlightDialog.close();
     isDialogOpen = false;
     Navigation.pop();
-    tizen.application.getCurrentApplication().exit();
+    exitToNetflix();
   });
 }
 
