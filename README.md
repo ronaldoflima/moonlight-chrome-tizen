@@ -1,3 +1,13 @@
+## Moonlight para Tizen · Saída para a Netflix
+
+**Versão modificada em 17 de dezembro de 2026 por [ronaldoflima](https://github.com/ronaldoflima).** Este fork de [OneLiberty/moonlight-chrome-tizen](https://github.com/OneLiberty/moonlight-chrome-tizen) é distribuído sob a [GNU GPL v3](LICENSE), sem garantia. Os créditos e avisos originais permanecem válidos.
+
+Ao confirmar **Exit** na tela de computadores, o Moonlight solicita a abertura da Netflix. Se a TV recusar o pedido, o aplicativo mostra um aviso e permite tentar novamente. A mudança só vale para essa saída. O botão Home e o encerramento forçado continuam sob controle do Tizen.
+
+A versão personalizada 1.2.2 usa o mesmo identificador de aplicativo. Os downloads do projeto original descritos abaixo não incluem a alteração. Veja [como gerar e testar o pacote](NETFLIX.md).
+
+---
+
 <p align=left>
 	<a href="https://discord.gg/zHafSd3bTw">
 		<img src="https://discordapp.com/api/guilds/1196915612522393651/widget.png?style=banner2" alt="Discord Banner 2"/> 
